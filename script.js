@@ -177,6 +177,12 @@ function prepararDatos() {
             document.getElementById("estado").innerText = "Añade Participantes";
         }
         dibujarRuleta();
+        
+        // Si estábamos en automático y se acabaron los alumnos, lo apagamos
+        if (modoAuto) {
+            detenerModoAuto();
+            document.getElementById("estado").innerText = "¡Reparto masivo completado!";
+        }
         return;
     }
 
@@ -210,6 +216,7 @@ function prepararDatos() {
 
     Promise.all(promesasImagenes).then(() => {
         dibujarRuleta();
+        // Si seguimos en automático y la ruleta ya está cargada, ¡Gira sola!
         if (modoAuto && participantes_pendientes.length > 0 && !girando) {
             iniciarGiro();
         } else if (!modoAuto && !girando) {
@@ -356,7 +363,6 @@ async function buscarPokemonGanador() {
         let resDetalle = await fetch(pokeElegido.url);
         let datosPoke = await resDetalle.json();
 
-        // AQUÍ VOLVEMOS A LAS IMÁGENES ESTÁTICAS DE ARTE OFICIAL
         let urlImagen = datosPoke.sprites.other["official-artwork"].front_default;
         if (!urlImagen) urlImagen = datosPoke.sprites.front_default;
 
@@ -385,25 +391,24 @@ async function buscarPokemonGanador() {
         
         participantes_pendientes = participantes_pendientes.filter(p => p.nombre !== ganadorActual.nombre);
         guardarEstadoSesion(); 
-        girando = false; 
+        
+        // --- MOSTRAR EL MODAL SIEMPRE (Sea manual o automático) ---
+        document.getElementById("resNombre").innerText = textoResultado;
+        document.getElementById("resPoke").innerText = `¡Te acompaña ${nombreFormateado}!`;
+        document.getElementById("resImg").src = urlImagen;
+        document.getElementById("estado").innerText = "¡Listo!";
+        document.getElementById("modalResultado").style.display = "flex";
 
         if (modoAuto) {
-            document.getElementById("estado").innerText = `${textoResultado}`;
+            // Cuenta atrás de 2.5 segundos para cerrar el modal y seguir
             setTimeout(() => {
-                if (participantes_pendientes.length > 0) {
-                    prepararDatos(); 
-                } else {
-                    detenerModoAuto();
-                    document.getElementById("estado").innerText = "¡Reparto masivo completado!";
-                    prepararDatos();
+                // Solo lo cerramos si sigue abierto (por si el profe ha hecho clic antes para acelerar)
+                if (document.getElementById("modalResultado").style.display === "flex" && modoAuto) {
+                    cerrarModal('modalResultado', true);
                 }
-            }, 2000); 
+            }, 2500); 
         } else {
-            document.getElementById("resNombre").innerText = textoResultado;
-            document.getElementById("resPoke").innerText = `¡Te acompaña ${nombreFormateado}!`;
-            document.getElementById("resImg").src = urlImagen;
-            document.getElementById("estado").innerText = "¡Listo!";
-            document.getElementById("modalResultado").style.display = "flex";
+            girando = false; 
         }
 
     } catch (error) {
@@ -423,7 +428,7 @@ function repartirTodoAutomatico() {
         return;
     }
     if (girando || participantes_pendientes.length === 0) return;
-    if (!confirm("¿Quieres que la ruleta gire automáticamente hasta repartir a todos?")) return;
+    if (!confirm("¿Quieres que la ruleta asigne Pokémon, muestre la imagen en grande y pase al siguiente automáticamente?")) return;
 
     modoAuto = true;
     if(btnAuto) {
@@ -456,7 +461,7 @@ function cerrarModal(id, redibujar = false) {
         estadoBotones(false);
         document.getElementById("estado").innerText = "¡Haz clic en 'Girar' para el siguiente!";
         girando = false;
-        prepararDatos(); 
+        prepararDatos(); // <--- Esto desencadena la siguiente vuelta si estamos en automático
     }
 }
 
@@ -522,7 +527,14 @@ function borrarParticipantes() {
         
         document.getElementById("listaHistorial").innerHTML = "Aún no hay registros.";
         renderizarGrupos(); 
+        
+        // VACIAR LAS CAJAS DE TEXTO
+        cargarEditorDesdeBase();
+
         prepararDatos();
+
+        // Cerrar el modal para confirmar
+        cerrarModal('modalEditar');
     }
 }
 
