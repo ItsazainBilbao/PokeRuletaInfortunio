@@ -15,22 +15,21 @@ const rangos_generaciones = {
     7: [722, 809], 8: [810, 905], 9: [906, 1025]
 };
 
-let participantes_base = [];       // Lista Maestra de la clase (LocalStorage)
-let participantes_pendientes = []; // Lista de los que faltan por presentar hoy (SessionStorage)
-let participantes_activos = [];    // Los que se dibujan en la ruleta
-let historialNombres = new Set();  // Pokémon que ya han salido
-let historialUI = [];              // Textos del historial
+let participantes_base = [];       
+let participantes_pendientes = []; 
+let participantes_activos = [];    
+let historialNombres = new Set();  
+let historialUI = [];              
 let cacheIconos = {}; 
 
 let anguloActual = 0;
 let girando = false;
+let modoAuto = false; 
 let ganadorActual = null;
 
-// Añadimos la canción/sonido (reemplaza la URL por la de tu MP3)
 const sonidoOpciones = new Audio("assets/quien-quiere-ser-millonario_ScfDHTc.mp3");
 
 let cantidadGrupos = 0;
-let indiceGrupoActual = 0;
 let miembrosGrupos = [];
 
 const canvas = document.getElementById("canvasRuleta");
@@ -43,7 +42,6 @@ const radio = 270;
 function inicializarUI() {
     cargarDesdeStorage();
 
-    // 1. Generar Editor
     let editorHTML = "";
     for (let i = 0; i < 18; i++) {
         editorHTML += `
@@ -56,7 +54,6 @@ function inicializarUI() {
     }
     document.getElementById("editorContainer").innerHTML = editorHTML;
 
-    // 2. Generar Opciones
     let opcionesHTML = `
         <div class="botones-gens">
             <button class="btn-small" onclick="toggleGeneraciones(true)">Todas</button>
@@ -67,16 +64,18 @@ function inicializarUI() {
     }
     document.getElementById("opcionesGens").innerHTML = opcionesHTML;
     
-    // 3. Restaurar UI visual desde la memoria
-    document.getElementById('numGrupos').value = cantidadGrupos; // Restaurar input numérico
+    document.getElementById('numGrupos').value = cantidadGrupos; 
     
     const contenedor = document.getElementById('contenedorGrupos');
+    const btnAuto = document.getElementById('btnAuto'); 
+    
     if (cantidadGrupos > 0) {
-        if (miembrosGrupos.length === 0) miembrosGrupos = Array.from({length: cantidadGrupos}, () => []);
         contenedor.style.display = "flex"; 
+        if (btnAuto) btnAuto.style.display = ""; 
         renderizarGrupos();
     } else {
         contenedor.style.display = "none";
+        if (btnAuto) btnAuto.style.display = "none";
     }
 
     if (historialUI.length > 0) {
@@ -88,13 +87,11 @@ function inicializarUI() {
 }
 
 function cargarDesdeStorage() {
-    // Lista Maestra
     const guardados = localStorage.getItem('ruleta_participantes');
     if (guardados) {
         try { participantes_base = JSON.parse(guardados); } catch(e) { participantes_base = []; }
     }
 
-    // Pendientes
     const pendientes = sessionStorage.getItem('ruleta_pendientes');
     if (pendientes) {
         try { participantes_pendientes = JSON.parse(pendientes); } catch(e) { participantes_pendientes = [...participantes_base]; }
@@ -102,31 +99,24 @@ function cargarDesdeStorage() {
         participantes_pendientes = [...participantes_base];
     }
 
-    // Historial
     const histUI = sessionStorage.getItem('ruleta_historialUI');
     if (histUI) historialUI = JSON.parse(histUI);
 
     const histN = sessionStorage.getItem('ruleta_historialNombres');
     if (histN) historialNombres = new Set(JSON.parse(histN));
 
-    // Grupos
     const nGrupos = sessionStorage.getItem('ruleta_numGrupos');
     if (nGrupos !== null) cantidadGrupos = parseInt(nGrupos);
-
-    const idxGrupo = sessionStorage.getItem('ruleta_grupoIndex');
-    if (idxGrupo !== null) indiceGrupoActual = parseInt(idxGrupo);
 
     const mGrupos = sessionStorage.getItem('ruleta_grupos');
     if (mGrupos) miembrosGrupos = JSON.parse(mGrupos);
 }
 
-// Nueva función centralizada para guardar TODA la sesión
 function guardarEstadoSesion() {
     sessionStorage.setItem('ruleta_pendientes', JSON.stringify(participantes_pendientes));
     sessionStorage.setItem('ruleta_historialUI', JSON.stringify(historialUI));
-    sessionStorage.setItem('ruleta_historialNombres', JSON.stringify([...historialNombres])); // Set a Array
+    sessionStorage.setItem('ruleta_historialNombres', JSON.stringify([...historialNombres])); 
     sessionStorage.setItem('ruleta_numGrupos', cantidadGrupos.toString());
-    sessionStorage.setItem('ruleta_grupoIndex', indiceGrupoActual.toString());
     sessionStorage.setItem('ruleta_grupos', JSON.stringify(miembrosGrupos));
 }
 
@@ -141,20 +131,22 @@ function toggleGeneraciones(estado) {
 function inicializarGrupos() {
     let valorInput = parseInt(document.getElementById('numGrupos').value);
     cantidadGrupos = isNaN(valorInput) ? 0 : valorInput; 
-    indiceGrupoActual = 0;
     
     const contenedor = document.getElementById('contenedorGrupos');
+    const btnAuto = document.getElementById('btnAuto'); 
     
     if (cantidadGrupos > 0) {
         miembrosGrupos = Array.from({length: cantidadGrupos}, () => []);
         contenedor.style.display = "flex"; 
+        if (btnAuto) btnAuto.style.display = ""; 
         renderizarGrupos();
     } else {
         miembrosGrupos = [];
         contenedor.style.display = "none"; 
         contenedor.innerHTML = "";
+        if (btnAuto) btnAuto.style.display = "none"; 
     }
-    guardarEstadoSesion(); // Guardar si el usuario cambia los grupos
+    guardarEstadoSesion(); 
 }
 
 function renderizarGrupos() {
@@ -164,9 +156,11 @@ function renderizarGrupos() {
         let html = `<div class="grupo-card">
             <div class="grupo-titulo">Grupo ${i + 1}</div>
             <ul class="grupo-lista">`;
-        miembrosGrupos[i].forEach(miembro => {
-            html += `<li><img src="${miembro.img}" alt="${miembro.poke}"> ${miembro.nombre}</li>`;
-        });
+        if (miembrosGrupos[i]) {
+            miembrosGrupos[i].forEach(miembro => {
+                html += `<li><img src="${miembro.img}" alt="${miembro.poke}"> ${miembro.nombre}</li>`;
+            });
+        }
         html += `</ul></div>`;
         contenedor.innerHTML += html;
     }
@@ -215,8 +209,12 @@ function prepararDatos() {
     });
 
     Promise.all(promesasImagenes).then(() => {
-        document.getElementById("estado").innerText = "¡Todo listo para Asignar!";
         dibujarRuleta();
+        if (modoAuto && participantes_pendientes.length > 0 && !girando) {
+            iniciarGiro();
+        } else if (!modoAuto && !girando) {
+            document.getElementById("estado").innerText = "¡Todo listo para Asignar!";
+        }
     });
 }
 
@@ -289,22 +287,15 @@ function iniciarGiro() {
 
     const gradosPorSeccion = 360 / participantes_activos.length;
     const anguloDestino = 360 - (indexGanador * gradosPorSeccion + gradosPorSeccion / 2);
-    
     const giroNecesario = (anguloDestino - anguloActual) % 360;
-    const vueltasExtra = Math.floor(Math.random() * (9 - 4 + 1)) + 4; 
-    
+    const vueltasExtra = Math.floor(Math.random() * 5) + 4; 
     let giroRestante = (giroNecesario < 0 ? 360 + giroNecesario : giroNecesario) + (360 * vueltasExtra);
 
     function animar() {
         if (giroRestante > 0) {
             let paso = Math.max(0.5, giroRestante / 20); 
-            if (giroRestante < 0.5) {
-                anguloActual = (anguloActual + giroRestante) % 360;
-                giroRestante = 0;
-            } else {
-                anguloActual = (anguloActual + paso) % 360;
-                giroRestante -= paso;
-            }
+            anguloActual = (anguloActual + paso) % 360;
+            giroRestante -= paso;
             dibujarRuleta();
             requestAnimationFrame(animar); 
         } else {
@@ -316,7 +307,6 @@ function iniciarGiro() {
 
 async function buscarPokemonGanador() {
     document.getElementById("estado").innerText = `Buscando acompañante para ${ganadorActual.nombre}...`;
-    
     try {
         let resTipo = await fetch(`https://pokeapi.co/api/v2/type/${ganadorActual.type_id}`);
         let datosTipo = await resTipo.json();
@@ -329,12 +319,10 @@ async function buscarPokemonGanador() {
         listaTodos.forEach(p => {
             let urlPoke = p.pokemon.url;
             let nombrePoke = p.pokemon.name;
-            let idParts = urlPoke.split('/').filter(Boolean);
-            let pokeId = parseInt(idParts[idParts.length - 1]);
+            let pokeId = parseInt(urlPoke.split('/').filter(Boolean).pop());
             if (isNaN(pokeId)) return;
 
             let incluir = false;
-
             if (pokeId <= 1025) {
                 for (let [gen, rango] of Object.entries(rangos_generaciones)) {
                     if (pokeId >= rango[0] && pokeId <= rango[1]) {
@@ -343,33 +331,17 @@ async function buscarPokemonGanador() {
                     }
                 }
             } else {
-                let esRegional = false;
-                let genRegional = null;
-                const mapaRegiones = {"-alola": 7, "-galar": 8, "-hisui": 8, "-paldea": 9};
-                
-                for (let [sufijo, gen] of Object.entries(mapaRegiones)) {
-                    if (nombrePoke.includes(sufijo)) {
-                        esRegional = true; genRegional = gen; break;
-                    }
-                }
-
+                let esRegional = ["-alola", "-galar", "-hisui", "-paldea"].some(s => nombrePoke.includes(s));
                 if (esRegional) {
-                    if (regionalesPermitidos && document.getElementById(`chkGen_${genRegional}`).checked) {
-                        incluir = true;
-                    }
-                } else {
-                    if (megasPermitidos) {
-                        if (nombrePoke.includes("-mega") || nombrePoke.includes("-primal") || nombrePoke.includes("-gmax")) {
-                            incluir = true;
-                        }
-                    }
+                    if (regionalesPermitidos) incluir = true;
+                } else if (megasPermitidos) {
+                    if (["-mega", "-primal", "-gmax"].some(s => nombrePoke.includes(s))) incluir = true;
                 }
             }
             if (incluir) listaFiltrada.push(p);
         });
 
         let listaSinRepetir = listaFiltrada.filter(p => !historialNombres.has(p.pokemon.name));
-
         if (listaSinRepetir.length === 0) {
             listaSinRepetir = listaTodos.filter(p => {
                 let id = parseInt(p.pokemon.url.split('/').filter(Boolean).pop());
@@ -384,25 +356,23 @@ async function buscarPokemonGanador() {
         let resDetalle = await fetch(pokeElegido.url);
         let datosPoke = await resDetalle.json();
 
+        // AQUÍ VOLVEMOS A LAS IMÁGENES ESTÁTICAS DE ARTE OFICIAL
         let urlImagen = datosPoke.sprites.other["official-artwork"].front_default;
         if (!urlImagen) urlImagen = datosPoke.sprites.front_default;
 
         let nombreFormateado = datosPoke.name.charAt(0).toUpperCase() + datosPoke.name.slice(1).replace(/-/g, " ");
 
-        // --- ASIGNACIÓN ---
         let textoHistorial = "";
         let textoResultado = "";
 
         if (cantidadGrupos > 0) {
-            let grupoAsignado = indiceGrupoActual;
-            miembrosGrupos[grupoAsignado].push({
-                nombre: ganadorActual.nombre,
-                poke: nombreFormateado,
-                img: urlImagen
-            });
+            let minAlumnos = Math.min(...miembrosGrupos.map(g => g.length));
+            let candidatos = [];
+            miembrosGrupos.forEach((g, i) => { if (g.length === minAlumnos) candidatos.push(i); });
+            let grupoAsignado = candidatos[Math.floor(Math.random() * candidatos.length)];
+
+            miembrosGrupos[grupoAsignado].push({ nombre: ganadorActual.nombre, poke: nombreFormateado, img: urlImagen });
             renderizarGrupos();
-            indiceGrupoActual = (indiceGrupoActual + 1) % cantidadGrupos;
-            
             textoHistorial = `► [Grupo ${grupoAsignado + 1}] ${ganadorActual.nombre} - ${nombreFormateado}`;
             textoResultado = `ASIGNADO AL GRUPO ${grupoAsignado + 1}: ${ganadorActual.nombre}`;
         } else {
@@ -411,29 +381,69 @@ async function buscarPokemonGanador() {
         }
 
         historialUI.push(textoHistorial);
-        let listHTML = historialUI.map(t => `<div style="padding: 5px 0; border-bottom: 1px solid #eee;">${t}</div>`).join('');
-        document.getElementById("listaHistorial").innerHTML = listHTML;
-
-        document.getElementById("resNombre").innerText = textoResultado;
-        document.getElementById("resPoke").innerText = `¡Te acompaña ${nombreFormateado}!`;
-        document.getElementById("resImg").src = urlImagen;
-        document.getElementById("estado").innerText = "¡Listo!";
+        document.getElementById("listaHistorial").innerHTML = historialUI.map(t => `<div style="padding: 5px 0; border-bottom: 1px solid #eee;">${t}</div>`).join('');
         
-        document.getElementById("modalResultado").style.display = "flex";
-
-        // ELIMINAR DE PENDIENTES Y GUARDAR ESTADO COMPLETO
         participantes_pendientes = participantes_pendientes.filter(p => p.nombre !== ganadorActual.nombre);
-        guardarEstadoSesion(); // <--- Aquí guardamos todo para que sobreviva a F5
+        guardarEstadoSesion(); 
+        girando = false; 
+
+        if (modoAuto) {
+            document.getElementById("estado").innerText = `${textoResultado}`;
+            setTimeout(() => {
+                if (participantes_pendientes.length > 0) {
+                    prepararDatos(); 
+                } else {
+                    detenerModoAuto();
+                    document.getElementById("estado").innerText = "¡Reparto masivo completado!";
+                    prepararDatos();
+                }
+            }, 2000); 
+        } else {
+            document.getElementById("resNombre").innerText = textoResultado;
+            document.getElementById("resPoke").innerText = `¡Te acompaña ${nombreFormateado}!`;
+            document.getElementById("resImg").src = urlImagen;
+            document.getElementById("estado").innerText = "¡Listo!";
+            document.getElementById("modalResultado").style.display = "flex";
+        }
 
     } catch (error) {
-        document.getElementById("estado").innerText = "(Error conectando a PokeAPI)";
         console.error(error);
+        detenerModoAuto();
         estadoBotones(false);
         girando = false;
     }
 }
 
-// --- MANEJO DE MODALES Y GUARDADO ---
+// --- AUTOMÁTICO ---
+function repartirTodoAutomatico() {
+    let btnAuto = document.getElementById("btnAuto");
+    if (modoAuto) {
+        detenerModoAuto();
+        document.getElementById("estado").innerText = "Reparto automático detenido.";
+        return;
+    }
+    if (girando || participantes_pendientes.length === 0) return;
+    if (!confirm("¿Quieres que la ruleta gire automáticamente hasta repartir a todos?")) return;
+
+    modoAuto = true;
+    if(btnAuto) {
+        btnAuto.innerText = "Detener Reparto";
+        btnAuto.style.backgroundColor = "#d9534f"; 
+    }
+    iniciarGiro(); 
+}
+
+function detenerModoAuto() {
+    modoAuto = false;
+    let btnAuto = document.getElementById("btnAuto");
+    if(btnAuto) {
+        btnAuto.innerText = "Repartir Todos";
+        btnAuto.style.backgroundColor = "#20b2aa";
+    }
+    estadoBotones(false);
+}
+
+// --- MODALES ---
 function mostrarModal(id) {
     if (girando) return;
     document.getElementById(id).style.display = "flex";
@@ -455,6 +465,9 @@ function estadoBotones(desactivar) {
     document.getElementById("btnEditar").disabled = desactivar;
     document.getElementById("btnOpciones").disabled = desactivar;
     document.getElementById("btnHistorial").disabled = desactivar;
+    document.getElementById("btnReiniciar").disabled = desactivar;
+    let btnAuto = document.getElementById("btnAuto");
+    if (btnAuto) btnAuto.disabled = modoAuto ? false : desactivar;
 }
 
 function cargarEditorDesdeBase() {
@@ -465,24 +478,16 @@ function cargarEditorDesdeBase() {
             iptNom.value = participantes_base[i].nombre;
             iptBias.value = participantes_base[i].bias;
         } else {
-            iptNom.value = "";
-            iptBias.value = "";
+            iptNom.value = ""; iptBias.value = "";
         }
     }
 }
 
 function guardarOpciones() {
-    // 1. Reproducir el sonido
-    // Le ponemos volumen al 50% por si es muy fuerte, cámbialo si quieres (de 0.0 a 1.0)
+    inicializarGrupos(); 
     sonidoOpciones.volume = 0.5; 
-    
-    // Reiniciamos el sonido por si le dan clic varias veces rápido
     sonidoOpciones.currentTime = 0; 
-    
-    // Reproducimos
-    sonidoOpciones.play().catch(error => console.log("El navegador bloqueó el audio", error));
-
-    // 2. Cerrar el modal como hacíamos antes
+    sonidoOpciones.play().catch(e => console.log(e));
     cerrarModal('modalOpciones');
 }
 
@@ -492,37 +497,31 @@ function guardarParticipantes() {
         let nom = document.getElementById(`editNom_${i}`).value.trim();
         let biasStr = document.getElementById(`editBias_${i}`).value.trim();
         if (nom !== "") {
-            let biasNum = parseFloat(biasStr);
-            if (isNaN(biasNum)) biasNum = 1.0;
-            nuevaBase.push({nombre: nom, bias: biasNum});
+            nuevaBase.push({nombre: nom, bias: parseFloat(biasStr) || 1.0});
         }
     }
-    
     participantes_base = nuevaBase;
     localStorage.setItem('ruleta_participantes', JSON.stringify(participantes_base));
-    
-    // Si editamos alumnos, reiniciamos la ruleta por seguridad
     participantes_pendientes = [...participantes_base];
     guardarEstadoSesion();
-    
     cerrarModal('modalEditar');
     prepararDatos();
 }
 
-// --- FUNCIONES DE REINICIO Y LIMPIEZA ---
+// --- LIMPIEZA TOTAL ---
 function borrarParticipantes() {
     if (confirm("¿Estás seguro de que quieres borrar a todos los participantes para empezar una clase nueva?")) {
         participantes_base = [];
         participantes_pendientes = [];
         historialNombres.clear();
         historialUI = [];
+        miembrosGrupos = Array.from({length: cantidadGrupos}, () => []); 
         
         localStorage.removeItem('ruleta_participantes');
-        sessionStorage.clear(); // Limpiamos todo el rastro
+        sessionStorage.clear(); 
         
         document.getElementById("listaHistorial").innerHTML = "Aún no hay registros.";
-        inicializarGrupos();
-        cargarEditorDesdeBase(); 
+        renderizarGrupos(); 
         prepararDatos();
     }
 }
@@ -533,15 +532,16 @@ function reiniciarSesion() {
         historialUI = [];
         document.getElementById("listaHistorial").innerHTML = "Aún no hay registros.";
         
-        inicializarGrupos(); // Esto borra las tarjetas visuales
+        detenerModoAuto();
+        
+        miembrosGrupos = Array.from({length: cantidadGrupos}, () => []);
+        renderizarGrupos(); 
         
         participantes_pendientes = [...participantes_base];
-        guardarEstadoSesion(); // Guardamos el estado limpio
-        
+        guardarEstadoSesion(); 
         prepararDatos();
-        document.getElementById("estado").innerText = "¡Sesión reiniciada! Todo listo para empezar.";
+        document.getElementById("estado").innerText = "¡Sesión reiniciada!";
     }
 }
 
-// Arranque Inicial
 inicializarUI();
