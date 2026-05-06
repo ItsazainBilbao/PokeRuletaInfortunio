@@ -18,6 +18,7 @@ const rangos_generaciones = {
 let participantes_base = [];       
 let participantes_pendientes = []; 
 let participantes_activos = [];    
+let tempParticipantes = []; // <--- VARIABLE PARA EL EDITOR DINÁMICO
 let historialNombres = new Set();  
 let historialUI = [];              
 let cacheIconos = {}; 
@@ -42,18 +43,7 @@ const radio = 270;
 function inicializarUI() {
     cargarDesdeStorage();
 
-    let editorHTML = "";
-    for (let i = 0; i < 18; i++) {
-        editorHTML += `
-            <div class="editor-row">
-                <span style="width:20px; text-align:right;">${i+1}.</span>
-                <input type="text" id="editNom_${i}" placeholder="Nombre">
-                <span>Bias:</span>
-                <input type="number" step="0.1" id="editBias_${i}" placeholder="1.0">
-            </div>`;
-    }
-    document.getElementById("editorContainer").innerHTML = editorHTML;
-
+    // Generar Opciones de Generaciones
     let opcionesHTML = `
         <div class="botones-gens">
             <button class="btn-small" onclick="toggleGeneraciones(true)">Todas</button>
@@ -178,7 +168,6 @@ function prepararDatos() {
         }
         dibujarRuleta();
         
-        // Si estábamos en automático y se acabaron los alumnos, lo apagamos
         if (modoAuto) {
             detenerModoAuto();
             document.getElementById("estado").innerText = "¡Reparto masivo completado!";
@@ -216,7 +205,6 @@ function prepararDatos() {
 
     Promise.all(promesasImagenes).then(() => {
         dibujarRuleta();
-        // Si seguimos en automático y la ruleta ya está cargada, ¡Gira sola!
         if (modoAuto && participantes_pendientes.length > 0 && !girando) {
             iniciarGiro();
         } else if (!modoAuto && !girando) {
@@ -392,7 +380,6 @@ async function buscarPokemonGanador() {
         participantes_pendientes = participantes_pendientes.filter(p => p.nombre !== ganadorActual.nombre);
         guardarEstadoSesion(); 
         
-        // --- MOSTRAR EL MODAL SIEMPRE (Sea manual o automático) ---
         document.getElementById("resNombre").innerText = textoResultado;
         document.getElementById("resPoke").innerText = `¡Te acompaña ${nombreFormateado}!`;
         document.getElementById("resImg").src = urlImagen;
@@ -400,9 +387,7 @@ async function buscarPokemonGanador() {
         document.getElementById("modalResultado").style.display = "flex";
 
         if (modoAuto) {
-            // Cuenta atrás de 2.5 segundos para cerrar el modal y seguir
             setTimeout(() => {
-                // Solo lo cerramos si sigue abierto (por si el profe ha hecho clic antes para acelerar)
                 if (document.getElementById("modalResultado").style.display === "flex" && modoAuto) {
                     cerrarModal('modalResultado', true);
                 }
@@ -428,7 +413,9 @@ function repartirTodoAutomatico() {
         return;
     }
     if (girando || participantes_pendientes.length === 0) return;
-    if (!confirm("¿Quieres que la ruleta asigne Pokémon, muestre la imagen en grande y pase al siguiente automáticamente?")) return;
+    
+    // MENSAJE DE CONFIRMACIÓN CAÓTICO 💥
+    if (!confirm("🚨 ¡ALERTA ROJA! 🚨\n\nEstás a punto de usar 'Velocidad Extrema' ⚡. \n\nLa ruleta entrará en modo frenesí 🌪️ y empezará a escupir alumnos y Pokémon a diestro y siniestro hasta vaciar la lista.\n\n💥 ¿Estás listo para desatar el caos en clase? 💥")) return;
 
     modoAuto = true;
     if(btnAuto) {
@@ -448,6 +435,99 @@ function detenerModoAuto() {
     estadoBotones(false);
 }
 
+// --- LÓGICA DEL EDITOR DINÁMICO ---
+function cargarEditorDesdeBase() {
+    tempParticipantes = JSON.parse(JSON.stringify(participantes_base));
+    if (tempParticipantes.length === 0) {
+        tempParticipantes.push({nombre: "", bias: 1.0});
+    }
+    renderizarFilasEditor();
+}
+
+function renderizarFilasEditor() {
+    const container = document.getElementById("editorContainer");
+    if (!container) return;
+    
+    container.innerHTML = "";
+
+    tempParticipantes.forEach((p, index) => {
+        container.innerHTML += `
+            <div class="editor-row" style="margin-bottom: 8px; display: flex; align-items: center; gap: 5px;">
+                <span style="font-size: 12px; color: #999; width: 20px; text-align: right;">${index + 1}.</span>
+                <input type="text" value="${p.nombre}" placeholder="Nombre" 
+                    onchange="actualizarDatoTemp(${index}, 'nombre', this.value)" style="flex: 2; padding: 4px;">
+                <span style="font-size: 11px;">Bias:</span>
+                <input type="number" step="0.1" value="${p.bias}" 
+                    onchange="actualizarDatoTemp(${index}, 'bias', this.value)" style="width: 50px; padding: 4px;">
+                <button onclick="eliminarFilaEditor(${index})" 
+                    style="background: none; border: none; color: #d9534f; cursor: pointer; font-weight: bold; padding: 0 5px;">✕</button>
+            </div>`;
+    });
+}
+
+function actualizarDatoTemp(index, campo, valor) {
+    if (campo === 'bias') {
+        tempParticipantes[index][campo] = parseFloat(valor) || 1.0;
+    } else {
+        tempParticipantes[index][campo] = valor.trim();
+    }
+}
+
+function añadirFilaEditor() {
+    tempParticipantes.push({nombre: "", bias: 1.0});
+    renderizarFilasEditor();
+    
+    // Hacer scroll automático hacia abajo
+    const container = document.getElementById("editorContainer");
+    if(container) container.scrollTop = container.scrollHeight;
+}
+
+function eliminarFilaEditor(index) {
+    tempParticipantes.splice(index, 1);
+    renderizarFilasEditor();
+}
+
+function importarCSV(event) {
+    const file = event.target.files[0];
+    if (!file) return;
+
+    const reader = new FileReader();
+    reader.onload = function(e) {
+        const contenido = e.target.result;
+        const lineas = contenido.split('\n');
+        
+        lineas.forEach(linea => {
+            if (linea.trim() === "") return;
+            const columnas = linea.split(/[;,]/);
+            const nombre = columnas[0] ? columnas[0].trim() : "";
+            const bias = columnas[1] ? parseFloat(columnas[1]) : 1.0;
+
+            if (nombre !== "") {
+                tempParticipantes.push({
+                    nombre: nombre,
+                    bias: isNaN(bias) ? 1.0 : bias
+                });
+            }
+        });
+        
+        renderizarFilasEditor();
+        event.target.value = ""; // Limpiar input
+    };
+    reader.readAsText(file);
+}
+
+function guardarParticipantes() {
+    // Filtramos los huecos vacíos antes de guardar
+    participantes_base = tempParticipantes.filter(p => p.nombre !== "");
+    
+    localStorage.setItem('ruleta_participantes', JSON.stringify(participantes_base));
+    participantes_pendientes = [...participantes_base];
+    guardarEstadoSesion();
+    
+    cerrarModal('modalEditar');
+    prepararDatos();
+}
+
 // --- MODALES ---
 function mostrarModal(id) {
     if (girando) return;
@@ -461,7 +541,7 @@ function cerrarModal(id, redibujar = false) {
         estadoBotones(false);
         document.getElementById("estado").innerText = "¡Haz clic en 'Girar' para el siguiente!";
         girando = false;
-        prepararDatos(); // <--- Esto desencadena la siguiente vuelta si estamos en automático
+        prepararDatos(); 
     }
 }
 
@@ -475,42 +555,12 @@ function estadoBotones(desactivar) {
     if (btnAuto) btnAuto.disabled = modoAuto ? false : desactivar;
 }
 
-function cargarEditorDesdeBase() {
-    for (let i = 0; i < 18; i++) {
-        let iptNom = document.getElementById(`editNom_${i}`);
-        let iptBias = document.getElementById(`editBias_${i}`);
-        if (i < participantes_base.length) {
-            iptNom.value = participantes_base[i].nombre;
-            iptBias.value = participantes_base[i].bias;
-        } else {
-            iptNom.value = ""; iptBias.value = "";
-        }
-    }
-}
-
 function guardarOpciones() {
     inicializarGrupos(); 
     sonidoOpciones.volume = 0.5; 
     sonidoOpciones.currentTime = 0; 
     sonidoOpciones.play().catch(e => console.log(e));
     cerrarModal('modalOpciones');
-}
-
-function guardarParticipantes() {
-    let nuevaBase = [];
-    for (let i = 0; i < 18; i++) {
-        let nom = document.getElementById(`editNom_${i}`).value.trim();
-        let biasStr = document.getElementById(`editBias_${i}`).value.trim();
-        if (nom !== "") {
-            nuevaBase.push({nombre: nom, bias: parseFloat(biasStr) || 1.0});
-        }
-    }
-    participantes_base = nuevaBase;
-    localStorage.setItem('ruleta_participantes', JSON.stringify(participantes_base));
-    participantes_pendientes = [...participantes_base];
-    guardarEstadoSesion();
-    cerrarModal('modalEditar');
-    prepararDatos();
 }
 
 // --- LIMPIEZA TOTAL ---
@@ -528,12 +578,11 @@ function borrarParticipantes() {
         document.getElementById("listaHistorial").innerHTML = "Aún no hay registros.";
         renderizarGrupos(); 
         
-        // VACIAR LAS CAJAS DE TEXTO
-        cargarEditorDesdeBase();
+        // Vaciamos el editor visualmente
+        tempParticipantes = [{nombre: "", bias: 1.0}];
+        renderizarFilasEditor();
 
         prepararDatos();
-
-        // Cerrar el modal para confirmar
         cerrarModal('modalEditar');
     }
 }

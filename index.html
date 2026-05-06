@@ -27,12 +27,24 @@
 
     <div id="contenedorGrupos" class="grupos-container"></div>
 
-    <div id="modalEditar" class="modal-overlay">
-        <div class="modal-content">
-            <div class="modal-titulo">Editar Participantes</div>
-            <p style="font-size:12px; color:gray; text-align:center; margin-top:-10px;">Nombre vacío para ignorar hueco. Bias por defecto: 1.0</p>
-            <div class="editor-grid" id="editorContainer"></div>
-            <div style="display:flex; justify-content:space-between; margin-top:10px;">
+  <div id="modalEditar" class="modal-overlay">
+        <div class="modal-content" style="max-width: 500px;">
+            <div class="modal-titulo">Gestionar Clase</div>
+            
+            <div style="background: #f8f9fa; padding: 10px; border-radius: 8px; margin-bottom: 15px; border: 1px dashed #ccc;">
+                <label style="display: block; font-size: 13px; margin-bottom: 5px; font-weight: bold;">📥 Importar desde CSV:</label>
+                <input type="file" id="csvInput" accept=".csv" onchange="importarCSV(event)" style="font-size: 12px; width: 100%;">
+                <p style="font-size: 10px; color: #666; margin-top: 5px;">Formato: nombre, bias (ej: Juan, 1.2)</p>
+            </div>
+
+            <div class="editor-grid" id="editorContainer" style="max-height: 300px; overflow-y: auto; border: 1px solid #eee; padding: 10px;">
+                </div>
+
+            <div style="margin-top: 10px; text-align: center;">
+                <button onclick="añadirFilaEditor()" style="background-color: #5bc0de; color: white; border: none; padding: 5px 15px;">+ Añadir Alumno</button>
+            </div>
+
+            <div style="display:flex; justify-content:space-between; margin-top:20px; border-top: 1px solid #eee; padding-top: 15px;">
                 <button onclick="cerrarModal('modalEditar')">Cancelar</button>
                 <button onclick="borrarParticipantes()" style="background-color: #d9534f; color: white; border: none;">Vaciar Lista</button>
                 <button class="btn-guardar" onclick="guardarParticipantes()">Guardar Cambios</button>
