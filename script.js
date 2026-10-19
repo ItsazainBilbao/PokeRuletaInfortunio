@@ -15,12 +15,23 @@ const rangos_generaciones = {
     7: [722, 809], 8: [810, 905], 9: [906, 1025]
 };
 
+// ARRAY DE 30 GRUPOS
+const nombres_grupos_tematicos = [
+    "Team Rocket", "Team Aqua", "Team Magma", "Team Galactic", "Team Plasma",
+    "Team Flare", "Team Skull", "Team Yell", "Team Star", "Alto Mando",
+    "Frente Batalla", "Paraíso Aether", "Liga Pokémon", "Ases del Frente", "Campeones",
+    "Gimnasio Roca", "Gimnasio Agua", "Gimnasio Planta", "Gimnasio Fuego", "Gimnasio Eléctrico",
+    "Gimnasio Psíquico", "Gimnasio Lucha", "Gimnasio Veneno", "Gimnasio Bicho", "Gimnasio Fantasma",
+    "Gimnasio Hielo", "Gimnasio Dragón", "Gimnasio Acero", "Gimnasio Hada", "Gimnasio Siniestro"
+];
+
 let participantes_base = [];       
 let participantes_pendientes = []; 
 let participantes_activos = [];    
-let tempParticipantes = []; // <--- VARIABLE PARA EL EDITOR DINÁMICO
+let tempParticipantes = []; 
 let historialNombres = new Set();  
 let historialUI = [];              
+let historialEvoluciones = {}; 
 let cacheIconos = {}; 
 
 let anguloActual = 0;
@@ -28,10 +39,15 @@ let girando = false;
 let modoAuto = false; 
 let ganadorActual = null;
 
+// Variables para deshacer (Reroll)
+let ultimoPokemonName = null;
+let ultimoGrupoIdx = null;
+
 const sonidoOpciones = new Audio("assets/quien-quiere-ser-millonario_ScfDHTc.mp3");
 
 let cantidadGrupos = 0;
 let miembrosGrupos = [];
+let nombresGruposActivos = []; // Guarda los nombres aleatorios seleccionados para esta sesión
 
 const canvas = document.getElementById("canvasRuleta");
 const ctx = canvas.getContext("2d");
@@ -43,7 +59,6 @@ const radio = 270;
 function inicializarUI() {
     cargarDesdeStorage();
 
-    // Generar Opciones de Generaciones
     let opcionesHTML = `
         <div class="botones-gens">
             <button class="btn-small" onclick="toggleGeneraciones(true)">Todas</button>
@@ -56,17 +71,7 @@ function inicializarUI() {
     
     document.getElementById('numGrupos').value = cantidadGrupos; 
     
-    const contenedor = document.getElementById('contenedorGrupos');
-    const btnAuto = document.getElementById('btnAuto'); 
-    
-    if (cantidadGrupos > 0) {
-        contenedor.style.display = "flex"; 
-        if (btnAuto) btnAuto.style.display = ""; 
-        renderizarGrupos();
-    } else {
-        contenedor.style.display = "none";
-        if (btnAuto) btnAuto.style.display = "none";
-    }
+    inicializarGrupos(); 
 
     if (historialUI.length > 0) {
         let listHTML = historialUI.map(t => `<div style="padding: 5px 0; border-bottom: 1px solid #eee;">${t}</div>`).join('');
@@ -81,25 +86,29 @@ function cargarDesdeStorage() {
     if (guardados) {
         try { participantes_base = JSON.parse(guardados); } catch(e) { participantes_base = []; }
     }
-
     const pendientes = sessionStorage.getItem('ruleta_pendientes');
     if (pendientes) {
         try { participantes_pendientes = JSON.parse(pendientes); } catch(e) { participantes_pendientes = [...participantes_base]; }
     } else {
         participantes_pendientes = [...participantes_base];
     }
-
     const histUI = sessionStorage.getItem('ruleta_historialUI');
     if (histUI) historialUI = JSON.parse(histUI);
-
+    
     const histN = sessionStorage.getItem('ruleta_historialNombres');
     if (histN) historialNombres = new Set(JSON.parse(histN));
+    
+    const histEvo = localStorage.getItem('ruleta_evoluciones');
+    if (histEvo) historialEvoluciones = JSON.parse(histEvo);
 
     const nGrupos = sessionStorage.getItem('ruleta_numGrupos');
     if (nGrupos !== null) cantidadGrupos = parseInt(nGrupos);
 
     const mGrupos = sessionStorage.getItem('ruleta_grupos');
     if (mGrupos) miembrosGrupos = JSON.parse(mGrupos);
+
+    const nGActivos = sessionStorage.getItem('ruleta_nombresGruposActivos');
+    if (nGActivos) nombresGruposActivos = JSON.parse(nGActivos);
 }
 
 function guardarEstadoSesion() {
@@ -108,6 +117,8 @@ function guardarEstadoSesion() {
     sessionStorage.setItem('ruleta_historialNombres', JSON.stringify([...historialNombres])); 
     sessionStorage.setItem('ruleta_numGrupos', cantidadGrupos.toString());
     sessionStorage.setItem('ruleta_grupos', JSON.stringify(miembrosGrupos));
+    sessionStorage.setItem('ruleta_nombresGruposActivos', JSON.stringify(nombresGruposActivos));
+    localStorage.setItem('ruleta_evoluciones', JSON.stringify(historialEvoluciones)); 
 }
 
 // --- GRUPOS Y OPCIONES ---
@@ -124,17 +135,27 @@ function inicializarGrupos() {
     
     const contenedor = document.getElementById('contenedorGrupos');
     const btnAuto = document.getElementById('btnAuto'); 
+    const panelExportar = document.getElementById('panelExportar');
     
     if (cantidadGrupos > 0) {
-        miembrosGrupos = Array.from({length: cantidadGrupos}, () => []);
+        // Solo barajamos nombres si es una inicialización nueva real
+        if (miembrosGrupos.length !== cantidadGrupos) {
+            let barajados = [...nombres_grupos_tematicos].sort(() => Math.random() - 0.5);
+            nombresGruposActivos = barajados.slice(0, cantidadGrupos);
+            miembrosGrupos = Array.from({length: cantidadGrupos}, () => []);
+        }
+        
         contenedor.style.display = "flex"; 
         if (btnAuto) btnAuto.style.display = ""; 
+        if (panelExportar) panelExportar.style.display = "block"; 
         renderizarGrupos();
     } else {
         miembrosGrupos = [];
+        nombresGruposActivos = [];
         contenedor.style.display = "none"; 
         contenedor.innerHTML = "";
         if (btnAuto) btnAuto.style.display = "none"; 
+        if (panelExportar) panelExportar.style.display = "none";
     }
     guardarEstadoSesion(); 
 }
@@ -143,8 +164,10 @@ function renderizarGrupos() {
     const contenedor = document.getElementById('contenedorGrupos');
     contenedor.innerHTML = "";
     for (let i = 0; i < cantidadGrupos; i++) {
+        let nombreG = nombresGruposActivos[i] || "Grupo " + (i+1);
+        
         let html = `<div class="grupo-card">
-            <div class="grupo-titulo">Grupo ${i + 1}</div>
+            <div class="grupo-titulo">${nombreG}</div>
             <ul class="grupo-lista">`;
         if (miembrosGrupos[i]) {
             miembrosGrupos[i].forEach(miembro => {
@@ -216,7 +239,6 @@ function prepararDatos() {
 function dibujarRuleta() {
     ctx.clearRect(0, 0, canvas.width, canvas.height);
     const total = participantes_activos.length;
-    
     if (total === 0) {
         ctx.font = "bold 24px Arial";
         ctx.fillStyle = "gray";
@@ -225,13 +247,10 @@ function dibujarRuleta() {
         ctx.fillText(mensaje, cx, cy);
         return;
     }
-
     const radPorSeccion = (2 * Math.PI) / total;
-
     participantes_activos.forEach((p, i) => {
         const inicio = (anguloActual * Math.PI / 180) + (i * radPorSeccion);
         const fin = inicio + radPorSeccion;
-
         ctx.beginPath();
         ctx.moveTo(cx, cy);
         ctx.arc(cx, cy, radio, inicio, fin);
@@ -245,7 +264,6 @@ function dibujarRuleta() {
         ctx.save();
         ctx.translate(cx, cy);
         ctx.rotate(anguloMedio);
-        
         ctx.font = "bold " + (total === 1 ? "20px" : "14px") + " Arial";
         ctx.textAlign = "center";
         ctx.textBaseline = "middle";
@@ -254,11 +272,9 @@ function dibujarRuleta() {
         ctx.strokeText(p.nombre, 140, 0); 
         ctx.fillStyle = "white";
         ctx.fillText(p.nombre, 140, 0);   
-
         if (cacheIconos[p.type_id]) {
             ctx.drawImage(cacheIconos[p.type_id], 200, -22, 45, 45);
         }
-
         ctx.restore();
     });
 }
@@ -300,75 +316,118 @@ function iniciarGiro() {
     animar();
 }
 
+async function obtenerEvolucion(nombreAnterior) {
+    try {
+        let resSpecies = await fetch(`https://pokeapi.co/api/v2/pokemon-species/${nombreAnterior}`);
+        let dataSpecies = await resSpecies.json();
+        
+        let resChain = await fetch(dataSpecies.evolution_chain.url);
+        let dataChain = await resChain.json();
+
+        function buscarSiguiente(cadena, objetivo) {
+            if (cadena.species.name === objetivo) {
+                return cadena.evolves_to.length > 0 ? cadena.evolves_to[0].species.name : null;
+            }
+            for (let i = 0; i < cadena.evolves_to.length; i++) {
+                let resultado = buscarSiguiente(cadena.evolves_to[i], objetivo);
+                if (resultado) return resultado;
+            }
+            return null;
+        }
+
+        let nombreEvo = buscarSiguiente(dataChain.chain, dataSpecies.name);
+        if (nombreEvo) {
+            let resEvoPoke = await fetch(`https://pokeapi.co/api/v2/pokemon/${nombreEvo}`);
+            return await resEvoPoke.json();
+        }
+    } catch (e) { console.log("No se pudo obtener evolución de", nombreAnterior); }
+    return null;
+}
+
 async function buscarPokemonGanador() {
     document.getElementById("estado").innerText = `Buscando acompañante para ${ganadorActual.nombre}...`;
     try {
-        let resTipo = await fetch(`https://pokeapi.co/api/v2/type/${ganadorActual.type_id}`);
-        let datosTipo = await resTipo.json();
-        let listaTodos = datosTipo.pokemon;
-        
-        let listaFiltrada = [];
-        let megasPermitidos = document.getElementById("chkMegas").checked;
-        let regionalesPermitidos = document.getElementById("chkRegionales").checked;
+        let usarEvo = document.getElementById("chkEvolucion")?.checked;
+        let datosPokeDefinitivo = null;
 
-        listaTodos.forEach(p => {
-            let urlPoke = p.pokemon.url;
-            let nombrePoke = p.pokemon.name;
-            let pokeId = parseInt(urlPoke.split('/').filter(Boolean).pop());
-            if (isNaN(pokeId)) return;
-
-            let incluir = false;
-            if (pokeId <= 1025) {
-                for (let [gen, rango] of Object.entries(rangos_generaciones)) {
-                    if (pokeId >= rango[0] && pokeId <= rango[1]) {
-                        if (document.getElementById(`chkGen_${gen}`).checked) incluir = true;
-                        break;
-                    }
-                }
-            } else {
-                let esRegional = ["-alola", "-galar", "-hisui", "-paldea"].some(s => nombrePoke.includes(s));
-                if (esRegional) {
-                    if (regionalesPermitidos) incluir = true;
-                } else if (megasPermitidos) {
-                    if (["-mega", "-primal", "-gmax"].some(s => nombrePoke.includes(s))) incluir = true;
-                }
-            }
-            if (incluir) listaFiltrada.push(p);
-        });
-
-        let listaSinRepetir = listaFiltrada.filter(p => !historialNombres.has(p.pokemon.name));
-        if (listaSinRepetir.length === 0) {
-            listaSinRepetir = listaTodos.filter(p => {
-                let id = parseInt(p.pokemon.url.split('/').filter(Boolean).pop());
-                return id <= 1025 && !historialNombres.has(p.pokemon.name);
-            });
-            if (listaSinRepetir.length === 0) listaSinRepetir = listaTodos;
+        if (usarEvo && historialEvoluciones[ganadorActual.nombre]) {
+            document.getElementById("estado").innerText = `¡Buscando la evolución de ${ganadorActual.nombre}!`;
+            datosPokeDefinitivo = await obtenerEvolucion(historialEvoluciones[ganadorActual.nombre]);
         }
 
-        let pokeElegido = listaSinRepetir[Math.floor(Math.random() * listaSinRepetir.length)].pokemon;
-        historialNombres.add(pokeElegido.name);
+        if (!datosPokeDefinitivo) {
+            let resTipo = await fetch(`https://pokeapi.co/api/v2/type/${ganadorActual.type_id}`);
+            let datosTipo = await resTipo.json();
+            let listaTodos = datosTipo.pokemon;
+            
+            let listaFiltrada = [];
+            let megasPermitidos = document.getElementById("chkMegas")?.checked;
+            let regionalesPermitidos = document.getElementById("chkRegionales")?.checked;
 
-        let resDetalle = await fetch(pokeElegido.url);
-        let datosPoke = await resDetalle.json();
+            listaTodos.forEach(p => {
+                let urlPoke = p.pokemon.url;
+                let nombrePoke = p.pokemon.name;
+                let pokeId = parseInt(urlPoke.split('/').filter(Boolean).pop());
+                if (isNaN(pokeId)) return;
 
-        let urlImagen = datosPoke.sprites.other["official-artwork"].front_default;
-        if (!urlImagen) urlImagen = datosPoke.sprites.front_default;
+                let incluir = false;
+                if (pokeId <= 1025) {
+                    for (let [gen, rango] of Object.entries(rangos_generaciones)) {
+                        if (pokeId >= rango[0] && pokeId <= rango[1]) {
+                            if (document.getElementById(`chkGen_${gen}`)?.checked) incluir = true;
+                            break;
+                        }
+                    }
+                } else {
+                    let esRegional = ["-alola", "-galar", "-hisui", "-paldea"].some(s => nombrePoke.includes(s));
+                    if (esRegional) {
+                        if (regionalesPermitidos) incluir = true;
+                    } else if (megasPermitidos) {
+                        if (["-mega", "-primal", "-gmax"].some(s => nombrePoke.includes(s))) incluir = true;
+                    }
+                }
+                if (incluir) listaFiltrada.push(p);
+            });
 
-        let nombreFormateado = datosPoke.name.charAt(0).toUpperCase() + datosPoke.name.slice(1).replace(/-/g, " ");
+            let listaSinRepetir = listaFiltrada.filter(p => !historialNombres.has(p.pokemon.name));
+            if (listaSinRepetir.length === 0) {
+                listaSinRepetir = listaTodos.filter(p => {
+                    let id = parseInt(p.pokemon.url.split('/').filter(Boolean).pop());
+                    return id <= 1025 && !historialNombres.has(p.pokemon.name);
+                });
+                if (listaSinRepetir.length === 0) listaSinRepetir = listaTodos;
+            }
 
+            let pokeElegido = listaSinRepetir[Math.floor(Math.random() * listaSinRepetir.length)].pokemon;
+            let resDetalle = await fetch(pokeElegido.url);
+            datosPokeDefinitivo = await resDetalle.json();
+        }
+
+        historialNombres.add(datosPokeDefinitivo.name);
+        historialEvoluciones[ganadorActual.nombre] = datosPokeDefinitivo.name;
+
+        let urlImagen = datosPokeDefinitivo.sprites.other["official-artwork"]?.front_default;
+        if (!urlImagen) urlImagen = datosPokeDefinitivo.sprites.front_default;
+
+        let nombreFormateado = datosPokeDefinitivo.name.charAt(0).toUpperCase() + datosPokeDefinitivo.name.slice(1).replace(/-/g, " ");
         let textoHistorial = "";
         let textoResultado = "";
+        ultimoPokemonName = datosPokeDefinitivo.name; 
+        ultimoGrupoIdx = -1; 
 
         if (cantidadGrupos > 0) {
             let minAlumnos = Math.min(...miembrosGrupos.map(g => g.length));
             let candidatos = [];
             miembrosGrupos.forEach((g, i) => { if (g.length === minAlumnos) candidatos.push(i); });
             let grupoAsignado = candidatos[Math.floor(Math.random() * candidatos.length)];
+            
+            ultimoGrupoIdx = grupoAsignado; 
 
             miembrosGrupos[grupoAsignado].push({ nombre: ganadorActual.nombre, poke: nombreFormateado, img: urlImagen });
             renderizarGrupos();
-            textoHistorial = `► [Grupo ${grupoAsignado + 1}] ${ganadorActual.nombre} - ${nombreFormateado}`;
-            textoResultado = `ASIGNADO AL GRUPO ${grupoAsignado + 1}: ${ganadorActual.nombre}`;
+            let nombreG = nombresGruposActivos[grupoAsignado];
+            textoHistorial = `► [${nombreG}] ${ganadorActual.nombre} - ${nombreFormateado}`;
+            textoResultado = `ASIGNADO AL ${nombreG.toUpperCase()}: ${ganadorActual.nombre}`;
         } else {
             textoHistorial = `► ${ganadorActual.nombre} - ${nombreFormateado}`;
             textoResultado = `A PRESENTAR: ${ganadorActual.nombre}`;
@@ -384,7 +443,19 @@ async function buscarPokemonGanador() {
         document.getElementById("resPoke").innerText = `¡Te acompaña ${nombreFormateado}!`;
         document.getElementById("resImg").src = urlImagen;
         document.getElementById("estado").innerText = "¡Listo!";
+        
+        if (document.getElementById("chkGritos")?.checked && datosPokeDefinitivo.cries?.latest) {
+            let grito = new Audio(datosPokeDefinitivo.cries.latest);
+            grito.volume = 0.4;
+            grito.play().catch(e => console.log("Audio bloqueado:", e));
+        }
+
         document.getElementById("modalResultado").style.display = "flex";
+        
+        let btnReroll = document.getElementById("btnReroll");
+        if (btnReroll) {
+            btnReroll.style.display = modoAuto ? "none" : "block";
+        }
 
         if (modoAuto) {
             setTimeout(() => {
@@ -404,6 +475,24 @@ async function buscarPokemonGanador() {
     }
 }
 
+// --- REROLL ---
+function reTirarPokemon(event) {
+    event.stopPropagation(); 
+    
+    if (ultimoGrupoIdx !== -1) {
+        miembrosGrupos[ultimoGrupoIdx].pop();
+        renderizarGrupos();
+    }
+    
+    historialUI.pop();
+    historialNombres.delete(ultimoPokemonName);
+    
+    participantes_pendientes.push(ganadorActual);
+    
+    document.getElementById("modalResultado").style.display = "none";
+    buscarPokemonGanador();
+}
+
 // --- AUTOMÁTICO ---
 function repartirTodoAutomatico() {
     let btnAuto = document.getElementById("btnAuto");
@@ -414,7 +503,6 @@ function repartirTodoAutomatico() {
     }
     if (girando || participantes_pendientes.length === 0) return;
     
-    // MENSAJE DE CONFIRMACIÓN CAÓTICO 💥
     if (!confirm("🚨 ¡ALERTA ROJA! 🚨\n\nEstás a punto de usar 'Velocidad Extrema' ⚡. \n\nLa ruleta entrará en modo frenesí 🌪️ y empezará a escupir alumnos y Pokémon a diestro y siniestro hasta vaciar la lista.\n\n💥 ¿Estás listo para desatar el caos en clase? 💥")) return;
 
     modoAuto = true;
@@ -477,7 +565,6 @@ function añadirFilaEditor() {
     tempParticipantes.push({nombre: "", bias: 1.0});
     renderizarFilasEditor();
     
-    // Hacer scroll automático hacia abajo
     const container = document.getElementById("editorContainer");
     if(container) container.scrollTop = container.scrollHeight;
 }
@@ -511,21 +598,60 @@ function importarCSV(event) {
         });
         
         renderizarFilasEditor();
-        event.target.value = ""; // Limpiar input
+        event.target.value = ""; 
     };
     reader.readAsText(file);
 }
 
 function guardarParticipantes() {
-    // Filtramos los huecos vacíos antes de guardar
     participantes_base = tempParticipantes.filter(p => p.nombre !== "");
-    
     localStorage.setItem('ruleta_participantes', JSON.stringify(participantes_base));
     participantes_pendientes = [...participantes_base];
     guardarEstadoSesion();
-    
     cerrarModal('modalEditar');
     prepararDatos();
+}
+
+// --- EXPORTAR PDF Y CSV ---
+function exportarCSV() {
+    if (cantidadGrupos === 0 || miembrosGrupos.length === 0) return alert("No hay grupos generados para exportar.");
+    
+    let csv = "Grupo,Alumno,Pokémon\n";
+    miembrosGrupos.forEach((grupo, i) => {
+        let nombreG = nombresGruposActivos[i] || "Grupo " + (i+1);
+        grupo.forEach(m => {
+            csv += `"${nombreG}","${m.nombre}","${m.poke}"\n`;
+        });
+    });
+
+    let blob = new Blob([new Uint8Array([0xEF, 0xBB, 0xBF]), csv], { type: 'text/csv;charset=utf-8;' }); 
+    let link = document.createElement("a");
+    link.href = URL.createObjectURL(blob);
+    link.download = "Grupos_Pokemon.csv";
+    link.click();
+}
+
+function exportarPDF() {
+    if (cantidadGrupos === 0 || miembrosGrupos.length === 0) return alert("No hay grupos generados para imprimir.");
+    
+    let ventana = window.open('', '', 'width=800,height=600');
+    ventana.document.write('<html><head><title>Grupos Pokémon</title>');
+    ventana.document.write('<style>body{font-family: Arial, sans-serif; padding: 20px;} .grupo{margin-bottom: 20px; page-break-inside: avoid; border: 1px solid #ddd; border-radius: 8px; padding: 15px;} .grupo h3{background: #f4f4f4; padding: 10px; margin-top: 0; border-radius: 4px;} li{list-style: none; margin: 8px 0; font-size: 18px; display: flex; align-items: center;} img{width: 40px; height: 40px; margin-right: 15px;}</style>');
+    ventana.document.write('</head><body><h2>Resultados de la Ruleta Pokémon</h2>');
+    
+    miembrosGrupos.forEach((grupo, i) => {
+        let nombreG = nombresGruposActivos[i] || "Grupo " + (i+1);
+        ventana.document.write(`<div class="grupo"><h3>${nombreG}</h3><ul>`);
+        grupo.forEach(m => {
+            ventana.document.write(`<li><img src="${m.img}"> <b>${m.nombre}</b>&nbsp;- ${m.poke}</li>`);
+        });
+        ventana.document.write(`</ul></div>`);
+    });
+    
+    ventana.document.write('</body></html>');
+    ventana.document.close();
+    
+    setTimeout(() => { ventana.print(); }, 1000);
 }
 
 // --- MODALES ---
@@ -577,11 +703,8 @@ function borrarParticipantes() {
         
         document.getElementById("listaHistorial").innerHTML = "Aún no hay registros.";
         renderizarGrupos(); 
-        
-        // Vaciamos el editor visualmente
         tempParticipantes = [{nombre: "", bias: 1.0}];
         renderizarFilasEditor();
-
         prepararDatos();
         cerrarModal('modalEditar');
     }
@@ -596,6 +719,11 @@ function reiniciarSesion() {
         detenerModoAuto();
         
         miembrosGrupos = Array.from({length: cantidadGrupos}, () => []);
+        
+        // Volvemos a barajar los nombres para que la nueva sesión tenga grupos distintos
+        let barajados = [...nombres_grupos_tematicos].sort(() => Math.random() - 0.5);
+        nombresGruposActivos = barajados.slice(0, cantidadGrupos);
+        
         renderizarGrupos(); 
         
         participantes_pendientes = [...participantes_base];

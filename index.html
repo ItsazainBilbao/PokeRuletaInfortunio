@@ -17,6 +17,11 @@
             <button id="btnReiniciar" onclick="reiniciarSesion()" style="background-color: #f0ad4e; color: white; border: none;">Reiniciar Sesión</button>
             <button id="btnAuto" onclick="repartirTodoAutomatico()" style="background-color: #20b2aa; color: white; border: none; display: none;">Repartir Todos</button>
         </div>
+        <!-- NUEVOS BOTONES DE EXPORTACIÓN -->
+        <div id="panelExportar" style="margin-top: 10px; display: none;">
+            <button onclick="exportarCSV()" style="background: #28a745; color: white; border: none; font-size:12px; padding: 5px 10px;">Descargar CSV</button>
+            <button onclick="exportarPDF()" style="background: #dc3545; color: white; border: none; font-size:12px; padding: 5px 10px;">Imprimir / PDF</button>
+        </div>
         <div id="estado">Añade Participantes</div>
     </div>
 
@@ -65,7 +70,9 @@
             <div class="opciones-grid" id="opcionesGens"></div>
             <div class="opciones-extra">
                 <label style="display:block; margin-bottom:8px;"><input type="checkbox" id="chkMegas"> Megas y Gigamax</label>
-                <label style="display:block;"><input type="checkbox" id="chkRegionales" checked> Formas Regionales</label>
+                <label style="display:block; margin-bottom:8px;"><input type="checkbox" id="chkRegionales" checked> Formas Regionales</label>
+                <label style="display:block; margin-bottom:8px;"><input type="checkbox" id="chkGritos" checked> 🔊 Reproducir gritos (Cries)</label>
+                <label style="display:block;"><input type="checkbox" id="chkEvolucion"> 🧬 Habilitar Evolución por historial</label>
             </div>
             <div style="text-align:center; margin-top:20px;">
                 <button class="btn-guardar" onclick="guardarOpciones()">Guardar y Cerrar</button>
@@ -88,7 +95,9 @@
             <div class="res-nombre" id="resNombre">A PRESENTAR: Nombre</div>
             <div class="res-poke" id="resPoke">¡Te acompaña Pokemon!</div>
             <img id="resImg" src="" alt="Pokemon">
-            <div class="res-hint">(Haz clic aquí para continuar)</div>
+            <!-- NUEVO BOTÓN DE REROLL -->
+            <button id="btnReroll" onclick="reTirarPokemon(event)" style="display:block; margin: 10px auto; background: #ff9800; color: white; border: none; padding: 5px 15px; border-radius: 5px; cursor: pointer; font-weight: bold;">🔄 Cambiar Pokémon (Reroll)</button>
+            <div class="res-hint">(Haz clic en el fondo para continuar)</div>
         </div>
     </div>
 
