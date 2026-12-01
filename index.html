@@ -4,82 +4,23 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Ruleta del Infortunio</title>
-    <style>
-        body {
-            font-family: Arial, sans-serif;
-            background-color: #f0f0f0;
-            display: flex;
-            flex-direction: column;
-            align-items: center;
-            margin: 0;
-            padding: 20px;
-        }
-        .header { margin-bottom: 10px; text-align: center; }
-        .botones-top { display: flex; gap: 10px; margin-bottom: 15px; flex-wrap: wrap; justify-content: center;}
-        
-        button {
-            background-color: #fff; border: 1px solid #ccc; padding: 10px 15px;
-            font-size: 14px; font-weight: bold; border-radius: 5px; cursor: pointer;
-            box-shadow: 0 2px 4px rgba(0,0,0,0.1);
-        }
-        button:hover { background-color: #e9e9e9; }
-        button:disabled { background-color: #eee; cursor: not-allowed; color: #999; }
-        .btn-girar { background-color: #DFF0D8; font-size: 16px; }
-        .btn-girar:hover { background-color: #d0e9c6; }
-        .btn-guardar { background-color: #337ab7; color: white; border: none; }
-        .btn-guardar:hover { background-color: #286090; }
-
-        #estado { font-size: 18px; font-weight: bold; color: #333; margin: 5px 0 15px 0; height: 24px; text-align: center;}
-
-        .ruleta-container { position: relative; width: 600px; height: 600px; max-width: 100%; aspect-ratio: 1; }
-        canvas { width: 100%; height: 100%; }
-        
-        .flecha {
-            position: absolute; right: 0; top: 50%; transform: translateY(-50%);
-            width: 0; height: 0; 
-            border-top: 15px solid transparent; border-bottom: 15px solid transparent; border-right: 35px solid black;
-        }
-
-        /* Modales (Superposiciones) */
-        .modal-overlay {
-            display: none; position: fixed; top: 0; left: 0; width: 100%; height: 100%;
-            background: rgba(0,0,0,0.5); z-index: 1000; justify-content: center; align-items: center;
-        }
-        .modal-content {
-            background: white; padding: 25px; border-radius: 8px; box-shadow: 0 4px 15px rgba(0,0,0,0.3);
-            max-width: 550px; width: 90%; max-height: 90vh; overflow-y: auto; position: relative;
-        }
-        .modal-titulo { font-size: 20px; font-weight: bold; margin-bottom: 15px; text-align: center; }
-
-        /* Dos columnas para Editor */
-        .editor-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 15px; margin-bottom: 20px;}
-        .editor-row { display: flex; align-items: center; gap: 5px; font-size: 14px;}
-        .editor-row input[type="text"] { width: 100px; padding: 4px; }
-        .editor-row input[type="number"] { width: 50px; padding: 4px; }
-
-        /* Opciones Grid */
-        .opciones-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-bottom: 15px;}
-        .opciones-extra { margin-top: 15px; border-top: 2px solid #eee; padding-top: 15px; }
-        
-        /* Historial */
-        #listaHistorial { width: 100%; height: 200px; overflow-y: auto; border: 1px solid #ccc; padding: 10px; background: #f9f9f9; margin-bottom: 15px;}
-
-        /* Resultado Final */
-        .res-content { text-align: center; cursor: pointer; }
-        .res-content img { width: 220px; height: 220px; object-fit: contain;}
-        .res-nombre { font-size: 24px; font-weight: bold; margin-bottom: 5px; }
-        .res-poke { font-size: 18px; color: #555; margin-bottom: 15px; }
-        .res-hint { font-size: 14px; color: #999; font-style: italic; margin-top: 15px; }
-    </style>
+    <link rel="stylesheet" href="styles.css">
 </head>
 <body>
 
     <div class="header">
-        <div class="botones-top">
+      <div class="botones-top">
             <button id="btnGirar" class="btn-girar" onclick="iniciarGiro()">Girar Ruleta</button>
             <button id="btnEditar" onclick="mostrarModal('modalEditar')">Participantes</button>
             <button id="btnOpciones" onclick="mostrarModal('modalOpciones')">Opciones</button>
             <button id="btnHistorial" onclick="mostrarModal('modalHistorial')">Historial</button>
+            <button id="btnReiniciar" onclick="reiniciarSesion()" style="background-color: #f0ad4e; color: white; border: none;">Reiniciar Sesión</button>
+            <button id="btnAuto" onclick="repartirTodoAutomatico()" style="background-color: #20b2aa; color: white; border: none; display: none;">Repartir Todos</button>
+        </div>
+        <!-- NUEVOS BOTONES DE EXPORTACIÓN -->
+        <div id="panelExportar" style="margin-top: 10px; display: none;">
+            <button onclick="exportarCSV()" style="background: #28a745; color: white; border: none; font-size:12px; padding: 5px 10px;">Descargar CSV</button>
+            <button onclick="exportarPDF()" style="background: #dc3545; color: white; border: none; font-size:12px; padding: 5px 10px;">Imprimir / PDF</button>
         </div>
         <div id="estado">Añade Participantes</div>
     </div>
@@ -89,13 +30,28 @@
         <div class="flecha"></div>
     </div>
 
-    <div id="modalEditar" class="modal-overlay">
-        <div class="modal-content">
-            <div class="modal-titulo">Editar Participantes</div>
-            <p style="font-size:12px; color:gray; text-align:center; margin-top:-10px;">Nombre vacío para ignorar hueco. Bias por defecto: 1.0</p>
-            <div class="editor-grid" id="editorContainer"></div>
-            <div style="display:flex; justify-content:space-between; margin-top:10px;">
+    <div id="contenedorGrupos" class="grupos-container"></div>
+
+  <div id="modalEditar" class="modal-overlay">
+        <div class="modal-content" style="max-width: 500px;">
+            <div class="modal-titulo">Gestionar Clase</div>
+            
+            <div style="background: #f8f9fa; padding: 10px; border-radius: 8px; margin-bottom: 15px; border: 1px dashed #ccc;">
+                <label style="display: block; font-size: 13px; margin-bottom: 5px; font-weight: bold;">📥 Importar desde CSV:</label>
+                <input type="file" id="csvInput" accept=".csv" onchange="importarCSV(event)" style="font-size: 12px; width: 100%;">
+                <p style="font-size: 10px; color: #666; margin-top: 5px;">Formato: nombre, bias (ej: Juan, 1.2)</p>
+            </div>
+
+            <div class="editor-grid" id="editorContainer" style="max-height: 300px; overflow-y: auto; border: 1px solid #eee; padding: 10px;">
+                </div>
+
+            <div style="margin-top: 10px; text-align: center;">
+                <button onclick="añadirFilaEditor()" style="background-color: #5bc0de; color: white; border: none; padding: 5px 15px;">+ Añadir Alumno</button>
+            </div>
+
+            <div style="display:flex; justify-content:space-between; margin-top:20px; border-top: 1px solid #eee; padding-top: 15px;">
                 <button onclick="cerrarModal('modalEditar')">Cancelar</button>
+                <button onclick="borrarParticipantes()" style="background-color: #d9534f; color: white; border: none;">Vaciar Lista</button>
                 <button class="btn-guardar" onclick="guardarParticipantes()">Guardar Cambios</button>
             </div>
         </div>
@@ -103,15 +59,23 @@
 
     <div id="modalOpciones" class="modal-overlay">
         <div class="modal-content" style="max-width: 400px;">
-            <div class="modal-titulo">Filtros de Pokémon</div>
-            <div class="opciones-grid" id="opcionesGens">
-                </div>
+            <div class="modal-titulo">Opciones de la Ruleta</div>
+            <div style="text-align:center; margin-bottom: 15px; padding-bottom: 15px; border-bottom: 2px solid #eee;">
+                <label><b>Número de Grupos a formar:</b> 
+                    <input type="number" id="numGrupos" value="0" min="0" max="10" style="width: 50px; text-align:center; padding: 5px;" onchange="inicializarGrupos()">
+                </label>
+                <p style="font-size: 12px; color: gray; margin-top: 5px;">Aviso: Pon '0' para presentaciones individuales sin grupos.</p>
+            </div>
+            <div class="modal-titulo" style="font-size: 16px;">Filtros de Pokémon</div>
+            <div class="opciones-grid" id="opcionesGens"></div>
             <div class="opciones-extra">
                 <label style="display:block; margin-bottom:8px;"><input type="checkbox" id="chkMegas"> Megas y Gigamax</label>
-                <label style="display:block;"><input type="checkbox" id="chkRegionales" checked> Formas Regionales</label>
+                <label style="display:block; margin-bottom:8px;"><input type="checkbox" id="chkRegionales" checked> Formas Regionales</label>
+                <label style="display:block; margin-bottom:8px;"><input type="checkbox" id="chkGritos" checked> 🔊 Reproducir gritos (Cries)</label>
+                <label style="display:block;"><input type="checkbox" id="chkEvolucion"> 🧬 Habilitar Evolución por historial</label>
             </div>
             <div style="text-align:center; margin-top:20px;">
-                <button class="btn-guardar" onclick="cerrarModal('modalOpciones')">Guardar y Cerrar</button>
+                <button class="btn-guardar" onclick="guardarOpciones()">Guardar y Cerrar</button>
             </div>
         </div>
     </div>
@@ -120,7 +84,7 @@
         <div class="modal-content" style="max-width: 400px;">
             <div class="modal-titulo">Historial de Pokémon</div>
             <div id="listaHistorial">Aún no hay registros.</div>
-            <div style="text-align:center;">
+            <div style="text-align:center; margin-top:15px;">
                 <button onclick="cerrarModal('modalHistorial')">Cerrar</button>
             </div>
         </div>
@@ -131,378 +95,12 @@
             <div class="res-nombre" id="resNombre">A PRESENTAR: Nombre</div>
             <div class="res-poke" id="resPoke">¡Te acompaña Pokemon!</div>
             <img id="resImg" src="" alt="Pokemon">
-            <div class="res-hint">(Haz clic aquí para continuar)</div>
+            <!-- NUEVO BOTÓN DE REROLL -->
+            <button id="btnReroll" onclick="reTirarPokemon(event)" style="display:block; margin: 10px auto; background: #ff9800; color: white; border: none; padding: 5px 15px; border-radius: 5px; cursor: pointer; font-weight: bold;">🔄 Cambiar Pokémon (Reroll)</button>
+            <div class="res-hint">(Haz clic en el fondo para continuar)</div>
         </div>
     </div>
 
-    <script>
-        // --- CONSTANTES Y VARIABLES ---
-        const colores_tipos = {
-            1: "#A8A77A", 2: "#C22E28", 3: "#A98FF3", 4: "#A33EA1", 5: "#E2BF65", 6: "#B6A136",
-            7: "#A8B820", 8: "#735797", 9: "#B7B7CE", 10: "#EE8130", 11: "#6390F0", 12: "#7AC74C",
-            13: "#F7D02C", 14: "#F95587", 15: "#96D9D6", 16: "#6F35FC", 17: "#705746", 18: "#D685AD"
-        };
-        const nombres_tipos_go = {
-            1: "NORMAL", 2: "FIGHTING", 3: "FLYING", 4: "POISON", 5: "GROUND", 6: "ROCK",
-            7: "BUG", 8: "GHOST", 9: "STEEL", 10: "FIRE", 11: "WATER", 12: "GRASS",
-            13: "ELECTRIC", 14: "PSYCHIC", 15: "ICE", 16: "DRAGON", 17: "DARK", 18: "FAIRY"
-        };
-        const rangos_generaciones = {
-            1: [1, 151], 2: [152, 251], 3: [252, 386],
-            4: [387, 493], 5: [494, 649], 6: [650, 721],
-            7: [722, 809], 8: [810, 905], 9: [906, 1025]
-        };
-
-        let participantes_base = []; // Inicialmente vacío por anonimato
-        let participantes_activos = [];
-        let historialNombres = new Set();
-        let historialUI = [];
-        let cacheIconos = {}; // Para guardar las imágenes descargadas
-
-        let anguloActual = 0;
-        let girando = false;
-        let ganadorActual = null;
-
-        const canvas = document.getElementById("canvasRuleta");
-        const ctx = canvas.getContext("2d");
-        const cx = canvas.width / 2;
-        const cy = canvas.height / 2;
-        const radio = 270;
-
-        // --- INICIALIZACIÓN DE LA INTERFAZ ---
-        function inicializarUI() {
-            // Generar 18 huecos en el editor
-            let editorHTML = "";
-            for (let i = 0; i < 18; i++) {
-                editorHTML += `
-                    <div class="editor-row">
-                        <span style="width:20px; text-align:right;">${i+1}.</span>
-                        <input type="text" id="editNom_${i}" placeholder="Nombre">
-                        <span>Bias:</span>
-                        <input type="number" step="0.1" id="editBias_${i}" placeholder="1.0">
-                    </div>`;
-            }
-            document.getElementById("editorContainer").innerHTML = editorHTML;
-
-            // Generar Checkboxes de Opciones
-            let opcionesHTML = "";
-            for (let i = 1; i <= 9; i++) {
-                opcionesHTML += `<label><input type="checkbox" id="chkGen_${i}" checked> Generación ${i}</label>`;
-            }
-            document.getElementById("opcionesGens").innerHTML = opcionesHTML;
-            
-            dibujarRuleta();
-        }
-
-        // --- LÓGICA DE DATOS Y CACHÉ DE IMÁGENES ---
-        function prepararDatos() {
-            participantes_activos = [];
-            if (participantes_base.length === 0) {
-                document.getElementById("estado").innerText = "Añade Participantes";
-                dibujarRuleta();
-                return;
-            }
-
-            let tiposDisponibles = Array.from({length: 18}, (_, i) => i + 1).sort(() => Math.random() - 0.5);
-            while(tiposDisponibles.length < participantes_base.length) {
-                let extra = Array.from({length: 18}, (_, i) => i + 1).sort(() => Math.random() - 0.5);
-                tiposDisponibles = tiposDisponibles.concat(extra);
-            }
-
-            let promesasImagenes = [];
-
-            participantes_base.forEach((p, i) => {
-                let pClon = {...p};
-                pClon.type_id = tiposDisponibles[i];
-                pClon.color = colores_tipos[pClon.type_id];
-                participantes_activos.push(pClon);
-
-                // Cargar imagen a caché si no existe
-                if (!cacheIconos[pClon.type_id]) {
-                    let nombre_tipo = nombres_tipos_go[pClon.type_id];
-                    let url = `https://raw.githubusercontent.com/PokeMiners/pogo_assets/master/Images/Types/POKEMON_TYPE_${nombre_tipo}.png`;
-                    let img = new Image();
-                    img.src = url;
-                    
-                    let promesa = new Promise((resolve) => {
-                        img.onload = () => { cacheIconos[pClon.type_id] = img; resolve(); };
-                        img.onerror = () => { cacheIconos[pClon.type_id] = null; resolve(); }; // Fallback silencioso
-                    });
-                    promesasImagenes.push(promesa);
-                }
-            });
-
-            // Esperar a que se descarguen los iconos necesarios antes de dibujar
-            Promise.all(promesasImagenes).then(() => {
-                document.getElementById("estado").innerText = "¡Todo listo para Presentar!";
-                dibujarRuleta();
-            });
-        }
-
-        // --- DIBUJO EN CANVAS ---
-        function dibujarRuleta() {
-            ctx.clearRect(0, 0, canvas.width, canvas.height);
-            const total = participantes_activos.length;
-            
-            if (total === 0) {
-                ctx.font = "bold 24px Arial";
-                ctx.fillStyle = "gray";
-                ctx.textAlign = "center";
-                ctx.fillText("No hay participantes", cx, cy);
-                return;
-            }
-
-            const radPorSeccion = (2 * Math.PI) / total;
-
-            participantes_activos.forEach((p, i) => {
-                // El canvas de JS empieza el grado 0 a la derecha (3 en un reloj).
-                const inicio = (anguloActual * Math.PI / 180) + (i * radPorSeccion);
-                const fin = inicio + radPorSeccion;
-
-                // Dibujar arco/quesito
-                ctx.beginPath();
-                ctx.moveTo(cx, cy);
-                ctx.arc(cx, cy, radio, inicio, fin);
-                ctx.fillStyle = p.color;
-                ctx.fill();
-                ctx.lineWidth = 2;
-                ctx.strokeStyle = "black";
-                ctx.stroke();
-
-                // Dibujar Texto e Icono Rotado
-                const anguloMedio = inicio + (radPorSeccion / 2);
-                ctx.save();
-                // Trasladar origen al centro para facilitar rotación
-                ctx.translate(cx, cy);
-                ctx.rotate(anguloMedio);
-                
-                // Texto (estilo con borde negro)
-                ctx.font = "bold " + (total === 1 ? "20px" : "14px") + " Arial";
-                ctx.textAlign = "center";
-                ctx.textBaseline = "middle";
-                ctx.lineWidth = 4;
-                ctx.strokeStyle = "black";
-                ctx.strokeText(p.nombre, 140, 0); // Dibuja el borde
-                ctx.fillStyle = "white";
-                ctx.fillText(p.nombre, 140, 0);   // Relleno blanco
-
-                // Dibujar Icono más cerca del borde exterior
-                if (cacheIconos[p.type_id]) {
-                    // Trasladar x=220, y=-22 (para centrar una imagen de 45x45 sobre el eje X imaginario)
-                    ctx.drawImage(cacheIconos[p.type_id], 200, -22, 45, 45);
-                }
-
-                ctx.restore();
-            });
-        }
-
-        // --- LÓGICA DE GIRO ---
-        function iniciarGiro() {
-            if (girando || participantes_activos.length === 0) return;
-            girando = true;
-            estadoBotones(true);
-            document.getElementById("estado").innerText = "Girando...";
-
-            // Lógica Bias (Matemática idéntica a Python random.choices con pesos)
-            let sumaPesos = participantes_activos.reduce((sum, p) => sum + p.bias, 0);
-            let rnd = Math.random() * sumaPesos;
-            let indexGanador = 0;
-            
-            for (let i = 0; i < participantes_activos.length; i++) {
-                rnd -= participantes_activos[i].bias;
-                if (rnd <= 0) { indexGanador = i; break; }
-            }
-            ganadorActual = participantes_activos[indexGanador];
-
-            // Cálculo Matemático para Clavar en la Flecha (Grado 0 de Canvas)
-            const gradosPorSeccion = 360 / participantes_activos.length;
-            // En JS Canvas, la flecha está exactamente en el ángulo 0.
-            const anguloDestino = 360 - (indexGanador * gradosPorSeccion + gradosPorSeccion / 2);
-            
-            const giroNecesario = (anguloDestino - anguloActual) % 360;
-            const vueltasExtra = Math.floor(Math.random() * (9 - 4 + 1)) + 4; // Entre 4 y 9 vueltas
-            
-            let giroRestante = (giroNecesario < 0 ? 360 + giroNecesario : giroNecesario) + (360 * vueltasExtra);
-
-            function animar() {
-                if (giroRestante > 0) {
-                    let paso = Math.max(0.5, giroRestante / 20); // Freno suave
-                    if (giroRestante < 0.5) {
-                        anguloActual = (anguloActual + giroRestante) % 360;
-                        giroRestante = 0;
-                    } else {
-                        anguloActual = (anguloActual + paso) % 360;
-                        giroRestante -= paso;
-                    }
-                    dibujarRuleta();
-                    requestAnimationFrame(animar); // Bucle optimizado nativo del navegador
-                } else {
-                    buscarPokemonGanador();
-                }
-            }
-            animar();
-        }
-
-        // --- LÓGICA POKEAPI Y FILTROS (Traducida de Python) ---
-        async function buscarPokemonGanador() {
-            document.getElementById("estado").innerText = `Buscando acompañante para ${ganadorActual.nombre}...`;
-            
-            try {
-                let resTipo = await fetch(`https://pokeapi.co/api/v2/type/${ganadorActual.type_id}`);
-                let datosTipo = await resTipo.json();
-                let listaTodos = datosTipo.pokemon;
-                
-                let listaFiltrada = [];
-                let megasPermitidos = document.getElementById("chkMegas").checked;
-                let regionalesPermitidos = document.getElementById("chkRegionales").checked;
-
-                listaTodos.forEach(p => {
-                    let urlPoke = p.pokemon.url;
-                    let nombrePoke = p.pokemon.name;
-                    let idParts = urlPoke.split('/').filter(Boolean);
-                    let pokeId = parseInt(idParts[idParts.length - 1]);
-                    if (isNaN(pokeId)) return;
-
-                    let incluir = false;
-
-                    if (pokeId <= 1025) {
-                        for (let [gen, rango] of Object.entries(rangos_generaciones)) {
-                            if (pokeId >= rango[0] && pokeId <= rango[1]) {
-                                if (document.getElementById(`chkGen_${gen}`).checked) incluir = true;
-                                break;
-                            }
-                        }
-                    } else {
-                        // Formas Alternativas
-                        let esRegional = false;
-                        let genRegional = null;
-                        const mapaRegiones = {"-alola": 7, "-galar": 8, "-hisui": 8, "-paldea": 9};
-                        
-                        for (let [sufijo, gen] of Object.entries(mapaRegiones)) {
-                            if (nombrePoke.includes(sufijo)) {
-                                esRegional = true; genRegional = gen; break;
-                            }
-                        }
-
-                        if (esRegional) {
-                            if (regionalesPermitidos && document.getElementById(`chkGen_${genRegional}`).checked) {
-                                incluir = true;
-                            }
-                        } else {
-                            if (megasPermitidos) {
-                                if (nombrePoke.includes("-mega") || nombrePoke.includes("-primal") || nombrePoke.includes("-gmax")) {
-                                    incluir = true;
-                                }
-                            }
-                        }
-                    }
-                    if (incluir) listaFiltrada.push(p);
-                });
-
-                // Evitar repetición usando el Historial Set
-                let listaSinRepetir = listaFiltrada.filter(p => !historialNombres.has(p.pokemon.name));
-
-                // Fallbacks si la lista queda vacía
-                if (listaSinRepetir.length === 0) {
-                    listaSinRepetir = listaTodos.filter(p => {
-                        let id = parseInt(p.pokemon.url.split('/').filter(Boolean).pop());
-                        return id <= 1025 && !historialNombres.has(p.pokemon.name);
-                    });
-                    if (listaSinRepetir.length === 0) listaSinRepetir = listaTodos;
-                }
-
-                let pokeElegido = listaSinRepetir[Math.floor(Math.random() * listaSinRepetir.length)].pokemon;
-                historialNombres.add(pokeElegido.name);
-
-                let resDetalle = await fetch(pokeElegido.url);
-                let datosPoke = await resDetalle.json();
-
-                let urlImagen = datosPoke.sprites.other["official-artwork"].front_default;
-                if (!urlImagen) urlImagen = datosPoke.sprites.front_default;
-
-                let nombreFormateado = datosPoke.name.charAt(0).toUpperCase() + datosPoke.name.slice(1).replace(/-/g, " ");
-
-                // Actualizar UI del Historial
-                historialUI.push(`► ${ganadorActual.nombre} - ${nombreFormateado}`);
-                let listHTML = historialUI.map(t => `<div style="padding: 5px 0; border-bottom: 1px solid #eee;">${t}</div>`).join('');
-                document.getElementById("listaHistorial").innerHTML = listHTML;
-
-                // Mostrar Resultado Final
-                document.getElementById("resNombre").innerText = `A PRESENTAR: ${ganadorActual.nombre}`;
-                document.getElementById("resPoke").innerText = `¡Te acompaña ${nombreFormateado}!`;
-                document.getElementById("resImg").src = urlImagen;
-                document.getElementById("estado").innerText = "¡Listo!";
-                
-                document.getElementById("modalResultado").style.display = "flex";
-
-                // Eliminar participante para la siguiente ronda
-                participantes_base = participantes_base.filter(p => p.nombre !== ganadorActual.nombre);
-
-            } catch (error) {
-                document.getElementById("estado").innerText = "(Error conectando a PokeAPI)";
-                console.error(error);
-                estadoBotones(false);
-                girando = false;
-            }
-        }
-
-        // --- MANEJO DE MODALES ---
-        function mostrarModal(id) {
-            if (girando) return;
-            document.getElementById(id).style.display = "flex";
-            if (id === 'modalEditar') cargarEditorDesdeBase();
-        }
-
-        function cerrarModal(id, redibujar = false) {
-            document.getElementById(id).style.display = "none";
-            if (redibujar) {
-                estadoBotones(false);
-                document.getElementById("estado").innerText = "¡Haz clic en 'Girar' para el siguiente!";
-                girando = false;
-                prepararDatos(); // Recalcula los tipos para los que quedan y redibuja
-            }
-        }
-
-        function estadoBotones(desactivar) {
-            document.getElementById("btnGirar").disabled = desactivar;
-            document.getElementById("btnEditar").disabled = desactivar;
-            document.getElementById("btnOpciones").disabled = desactivar;
-            document.getElementById("btnHistorial").disabled = desactivar;
-        }
-
-        function cargarEditorDesdeBase() {
-            for (let i = 0; i < 18; i++) {
-                let iptNom = document.getElementById(`editNom_${i}`);
-                let iptBias = document.getElementById(`editBias_${i}`);
-                if (i < participantes_base.length) {
-                    iptNom.value = participantes_base[i].nombre;
-                    iptBias.value = participantes_base[i].bias;
-                } else {
-                    iptNom.value = "";
-                    iptBias.value = "";
-                }
-            }
-        }
-
-        function guardarParticipantes() {
-            let nuevaBase = [];
-            for (let i = 0; i < 18; i++) {
-                let nom = document.getElementById(`editNom_${i}`).value.trim();
-                let biasStr = document.getElementById(`editBias_${i}`).value.trim();
-                if (nom !== "") {
-                    let biasNum = parseFloat(biasStr);
-                    if (isNaN(biasNum)) biasNum = 1.0;
-                    nuevaBase.push({nombre: nom, bias: biasNum});
-                }
-            }
-            participantes_base = nuevaBase;
-            cerrarModal('modalEditar');
-            prepararDatos();
-        }
-
-        // Arranque Inicial
-        inicializarUI();
-
-    </script>
+    <script src="script.js"></script>
 </body>
 </html>
